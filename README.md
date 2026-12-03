@@ -55,4 +55,5 @@ ruff format .
 
 ## Trạng thái
 
-Đang ở giai đoạn khởi tạo (T01). Xem `docs/TASKS.md` và `docs/PROGRESS.md`.
+Core T01–T04 đã có; driver thật cho GPD-3303S, UT8805E, Keithley 2100 và Tektronix TBS2204B đã được tích hợp.
+K2100 dựa trên command map được cung cấp và chưa xác minh trên bench. Xem `docs/TASKS.md` và `docs/PROGRESS.md` để biết phần còn lại.

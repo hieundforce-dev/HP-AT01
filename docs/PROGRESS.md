@@ -6,9 +6,12 @@
 
 - **T04 hoàn thành (code + unit test).** FT232H I2C/GPIO qua `ftd2xx` + MPSSE; 65 test pass;
   `bench-check --sim` 7/7 OK; `bench-check` thật báo lỗi D2XX rõ ràng.
+- **Driver thiết bị (một phần T07-T09):** đã thêm driver VISA GPD-3303S, UT8805E,
+  Keithley 2100 và Tektronix TBS2204B; e-load và tích hợp test item chưa xong.
+  K2100 dùng command map được cung cấp, chưa xác minh trên bench thật.
 - **Đã review PR #1 (doc_upgrade)**: 7 file SCPI processed + 5 PDF; không đổi code.
 - Đã đồng bộ tài liệu với phần cứng thực: e-load **Prodigit 3315G** (15 A/60 V/75 W),
-  PSU **30 V/3 A**, chỉ 2 kênh lập trình, Keithley 2100 thiếu lệnh đo.
+  PSU **30 V/3 A**, chỉ 2 kênh lập trình; command map đo K2100 đã có nhưng cần xác minh.
 - **Tiếp theo: T05 — Plugin framework + runner + results.**
 - `run` vẫn dừng ở "not implemented (T05)" sau preflight; `sim`/`validate` chưa làm.
 - ⏳ Chưa có FT232H trên máy dev → scan bus thật kiểm tra ở T16.
@@ -44,7 +47,8 @@
 1. ~~PSU GPD-3303S chỉ 3 A/kênh~~ → **đã chốt:** kẹp 3 A, WARN, ghi `notes` (ADR-12).
 2. ~~FT232H dùng pyftdi/libusb~~ → **đã chốt:** dùng `ftd2xx` (D2XX) + MPSSE, sample `ftdi_mpsse_python` (ADR-11).
 3. ~~Thiếu tài liệu SCPI~~ → **đã có** trong `docs/instruments/processed/`; **không đọc `raw/`**.
-4. **Keithley 2100**: tài liệu hiện có là calibration manual, không có lệnh đo → role đo dùng UT8805E.
+4. **Keithley 2100**: command map đo được cung cấp và driver đã có; cần xác minh cú pháp/range,
+   resource và kết nối với thiết bị thật trước khi dùng trên bench.
 5. **E-load 3315G giới hạn 75 W**: dòng khả dụng phụ thuộc Vout (12 V → 6,25 A) → validate cả P.
 6. **Chỉ 2 kênh PSU**: sequencing tối đa 2 rail; không có PSU thứ 2.
 7. Chưa có resource VISA / GPIB address thực tế của bench → điền vào `config/instruments.yaml` ở T16.
@@ -74,3 +78,4 @@
 | 2026-11-25 | — | Thêm `docs/USER_MANUAL.md` |
 | 2026-11-26 | — | Review PR #1: chuẩn hoá docs SCPI, chốt 3315G/75 W, PSU 2 kênh, nguồn SCPI = `processed/` |
 | 2026-11-26 | T04 | FT232H MPSSE: I2C (ACK/scan/clock stretching) + GPIO ACBUS, 65 test pass |
+| 2026-12-03 | T08 (partial) | Thêm GPD-3303S VISA driver, giới hạn setpoint, serial settings và timing theo manual; 77 pytest pass |

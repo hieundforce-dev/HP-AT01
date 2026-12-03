@@ -31,7 +31,7 @@ instruments:
 
   scope:
     driver: tektronix_tbs2204b
-    resource: "USB0::0x0699::0x0000::C000000::INSTR"
+    resource: "USB0::0x0699::0x0374::C013880::INSTR"
     options:
       channels: [1, 2, 3, 4]
 
@@ -40,13 +40,13 @@ instruments:
     resource: "USB0::0x1AB1::0x0C94::DM00000000::INSTR"
     options: {}
 
-  # Keithley 2100: current processed doc only covers calibration commands.
-  # Keep the role configured but expect a driver warning until docs are updated.
   dmm_vout:
     driver: dmm_keithley2000
     resource: "USB0::0x05E6::0x2000::0000000::INSTR"
     options: {}
 
+  # Keithley 2100 measurement commands are implemented from the supplied command map;
+  # verify command syntax, ranges, and the VISA connection on the bench.
   dmm_iout:
     driver: dmm_keithley2100
     resource: "USB0::0x05E6::0x2100::0000000::INSTR"
@@ -55,7 +55,7 @@ instruments:
 
   ft232h:
     driver: ft232h
-    resource: "FT232H-A"
+    resource: "Single RS232-HS"
     options:
       i2c_frequency_hz: 100000
 

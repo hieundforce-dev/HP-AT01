@@ -85,6 +85,10 @@ class SimPsu(SimInstrument):
 
     def _answer(self, command: str) -> str:
         cmd = command.strip().upper()
+        if cmd.startswith("VSET") and cmd.endswith("?"):
+            return f"{self.voltage[int(cmd[4])]:.3f}"
+        if cmd.startswith("ISET") and cmd.endswith("?"):
+            return f"{self.current[int(cmd[4])]:.3f}"
         if cmd.startswith("VOUT") and cmd.endswith("?"):
             return f"{self._read(self.voltage, cmd[4]):.3f}"
         if cmd.startswith("IOUT") and cmd.endswith("?"):
@@ -138,17 +142,48 @@ class SimScope(SimInstrument):
     def __init__(self, role: str, config: Any) -> None:
         super().__init__(role, config)
         self.selected_channel = 1
+        self.measurement_type = "PK2PK"
         self.measurements: dict[tuple[str, int], float] = {}
 
     def _handle(self, command: str) -> None:
         cmd = command.strip().upper()
-        if cmd.startswith("SEL:CH"):
-            self.selected_channel = int(cmd[6:])
-        elif cmd.startswith("DAT:SOU") and "CH" in cmd:
+        if cmd.startswith("SELECT:CH") or cmd.startswith("SEL:CH"):
+            self.selected_channel = int(cmd.split("CH", 1)[1].split()[0])
+        elif cmd.startswith(("DATA:SOU", "DAT:SOU")) and "CH" in cmd:
             self.selected_channel = int(cmd.split("CH")[-1])
+        elif cmd.startswith("MEAS:IMMED:SOURCE1 CH"):
+            self.selected_channel = int(cmd.rsplit("CH", 1)[1])
+        elif cmd.startswith("MEAS:IMMED:TYPE "):
+            self.measurement_type = cmd.split()[-1]
 
     def _answer(self, command: str) -> str:
         cmd = command.strip().upper()
+        if cmd == "MEAS:IMMED:VALUE?":
+            measurement = {
+                "PK2PK": "VPP",
+                "RMS": "VRMS",
+                "FREQUENCY": "FREQ",
+                "MEAN": "MEAN",
+            }.get(self.measurement_type, self.measurement_type)
+            return f"{self.measurements.get((measurement, self.selected_channel), 0.012):.6f}"
+        if cmd == "WFMOUTPRE:RECORDLENGTH?":
+            return "4"
+        if cmd == "WFMOUTPRE:XINCR?":
+            return "0.001"
+        if cmd == "WFMOUTPRE:XZERO?":
+            return "-0.002"
+        if cmd == "WFMOUTPRE:YMULT?":
+            return "0.1"
+        if cmd == "WFMOUTPRE:YOFF?":
+            return "0"
+        if cmd == "WFMOUTPRE:YZERO?":
+            return "0"
+        if cmd == "WFMOUTPRE:XUNIT?":
+            return "s"
+        if cmd == "WFMOUTPRE:YUNIT?":
+            return "V"
+        if cmd == "CURVE?":
+            return "1,2,3,4"
         match = re.match(r"MEASU:(?:CH(\d):)?(VPP|VRMS|FREQ|MEAN)\?", cmd)
         if match:
             channel = int(match.group(1)) if match.group(1) else self.selected_channel

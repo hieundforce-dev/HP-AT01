@@ -84,7 +84,7 @@ oscilloscope, DMM và ghi/đọc register qua FT232H. Hệ quả:
 | PSU | GW Instek GPD-3303S (USB, 9600 baud): CH1/CH2 0–30 V / 3 A, CH3 cố định; chỉ **2 kênh lập trình** |
 | E-load | Prodigit **3315G** trong mainframe **3302G** (GPIB qua NI GPIB-USB-HS): 15 A / 60 V / 75 W |
 | Oscilloscope | Tektronix TBS2204B (4 kênh, TBS2000B series) |
-| DMM | UNI-T UT8805E (đủ tài liệu đo); Keithley 2100 (⚠️ tài liệu hiện có chỉ là calibration manual) |
+| DMM | UNI-T UT8805E; Keithley 2100 (đã có driver theo command map được cung cấp; chưa xác minh trên bench) |
 | I2C/GPIO | FT232H (ftd2xx / D2XX driver, MPSSE) |
 | Thời gian | Không giới hạn cứng; ưu tiên bản chạy được trên bench sớm |
 
@@ -97,8 +97,8 @@ oscilloscope, DMM và ghi/đọc register qua FT232H. Hệ quả:
 3. **Chỉ 2 kênh PSU lập trình được:** test sequencing (T14) tối đa **2 rail** cùng lúc.
    Không có PSU thứ 2 trong phạm vi dự án.
 4. **FT232H không có ADC:** đo analog dùng DMM (đã chốt), FT232H chỉ I2C/GPIO qua `ftd2xx`.
-5. **Nguồn SCPI:** chỉ dùng `docs/instruments/processed/` (không đọc `raw/`, không dùng nguồn ngoài).
-   Manual Keithley 2100 hiện có là **calibration manual** → chưa có lệnh đo cho K2100; các role đo
-   tạm dùng UT8805E.
+5. **Nguồn SCPI:** dùng `docs/instruments/processed/` (không đọc `raw/`, không dùng nguồn ngoài).
+   Command map K2100 được cung cấp có lệnh đo và đã có driver, nhưng chưa được xác minh trên thiết bị;
+   đặc biệt cần kiểm tra cú pháp/range và chi tiết kết nối với manual chính thức trước khi dùng trên bench.
 6. Địa chỉ GPIB của e-load, resource VISA của từng máy: điền vào `config/instruments.yaml` khi có bench.
 7. **FT232H D2XX:** cần driver D2XX (CDM) và phải gỡ VCP cho thiết bị đó; I2C phải tự cài trên MPSSE.

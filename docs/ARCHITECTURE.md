@@ -40,7 +40,8 @@ HP-AT01/
 │   │   ├── prodigit_3315g.py       # SCPI command map từ config
 │   │   ├── tektronix_tbs2204b.py
 │   │   ├── dmm_ut8805e.py
-│   │   ├── dmm_keithley2000.py  # dùng chung cho K2000/K2100
+│   │   ├── dmm_keithley2000.py  # Keithley 2000
+│   │   ├── dmm_keithley2100.py  # Keithley 2100
 │   │   ├── ft232h_mpsse.py       # MPSSE transport + opcodes, mở D2XX, clock divisor
 │   │   ├── ft232h_i2c.py         # I2C master: start/stop/address/read/write ACK, scan
 │   │   ├── ft232h_gpio.py        # GPIO ACBUS0-7 (input mặc định)
@@ -153,7 +154,7 @@ class BaseTest(ABC):
 | GPD-3303S chỉ 3 A/kênh | Không test được rail > 3 A dòng vào | Kẹp 3 A, WARN trên console, ghi `notes` trong CSV |
 | E-load 3315G giới hạn 75 W | Không đạt 15 A ở Vout cao | Validate P = V × I; báo lỗi rõ trước khi chạy |
 | Chỉ 2 kênh PSU | Sequencing tối đa 2 rail | Giới hạn trong plan T14; ghi rõ trong tài liệu |
-| Keithley 2100 thiếu lệnh đo | Không dùng được K2100 để đo | Dùng UT8805E cho role đo; bổ sung manual khi có |
+| Lệnh đo/range K2100 chưa xác minh trên bench | Một số lệnh hoặc range trong command map có thể không khớp thiết bị | Kiểm tra với manual chính thức và thiết bị thật trước khi dùng trong test |
 | FT232H cần driver D2XX | VCP và D2XX không bind cùng lúc | README hướng dẫn cài D2XX (CDM) và gỡ VCP cho thiết bị; `bench-check` báo lỗi rõ |
 | GPIB NI-VISA | Resource string khác nhau | `bench-check` liệt kê resource; config hoá |
 | Scope 4 kênh, nhiều rail | Thiếu kênh đo đồng thời | Giới hạn số tín hiệu/1 lần chạy; ghi rõ trong plan |

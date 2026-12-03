@@ -6,9 +6,11 @@ import pytest
 from hpat.core.bench import check_bench
 from hpat.core.config import BenchConfig, InstrumentConfig, SafetyConfig
 from hpat.core.errors import InstrumentError
+from hpat.drivers.base import VisaInstrument
 from hpat.drivers import ft232h_driver
 from hpat.drivers.ft232h_driver import Ft232hDriver
 from hpat.drivers.ft232h_mpsse import MpsseError
+from hpat.drivers.gwinstek_gpd3303s import GwinstekGpd3303sDriver
 from hpat.drivers.registry import create_instrument
 from hpat.drivers.sim import SimFt232h, SimPsu
 
@@ -48,6 +50,12 @@ def test_registry_returns_ft232h_real_driver() -> None:
     assert isinstance(instrument, Ft232hDriver)
 
 
+def test_registry_returns_real_psu_driver() -> None:
+    config = make_config()
+    instrument = create_instrument("psu", config.instruments["psu"], simulation=False)
+    assert isinstance(instrument, GwinstekGpd3303sDriver)
+
+
 def test_registry_rejects_unknown_driver() -> None:
     config = InstrumentConfig(driver="does_not_exist", resource="X")
     with pytest.raises(InstrumentError, match="unknown driver 'does_not_exist'"):
@@ -57,7 +65,7 @@ def test_registry_rejects_unknown_driver() -> None:
 def test_registry_real_mode_reports_missing_implementation() -> None:
     config = make_config()
     with pytest.raises(InstrumentError, match="no real implementation yet"):
-        create_instrument("psu", config.instruments["psu"], simulation=False)
+        create_instrument("eload", config.instruments["eload"], simulation=False)
 
 
 def test_check_bench_simulated_all_ok() -> None:
@@ -72,13 +80,18 @@ def test_check_bench_real_mode_reports_every_failure(monkeypatch: pytest.MonkeyP
     def fail(**_kwargs: object) -> None:
         raise MpsseError("FT232H: D2XX library not available")
 
+    def reject_visa(self: VisaInstrument) -> None:
+        raise InstrumentError(f"{self.role}: VISA access blocked for this test")
+
     monkeypatch.setattr(ft232h_driver, "open_ft232h", fail)
+    monkeypatch.setattr(VisaInstrument, "open", reject_visa)
     results = {result.role: result for result in check_bench(make_config(), simulation=False)}
 
     assert len(results) == 5
     assert not any(result.ok for result in results.values())
-    for role in ("psu", "eload", "scope", "dmm_vin"):
-        assert "no real implementation yet" in results[role].detail
+    assert "no real implementation yet" in results["eload"].detail
+    for role in ("psu", "scope", "dmm_vin"):
+        assert "VISA access blocked for this test" in results[role].detail
     assert "D2XX library not available" in results["ft232h"].detail
 
 
@@ -105,6 +118,8 @@ def test_sim_psu_tracks_setpoints_and_output() -> None:
 
     psu.write("VSET1:5.00")
     psu.write("ISET1:1.500")
+    assert psu.query("VSET1?") == "5.000"
+    assert psu.query("ISET1?") == "1.500"
     assert psu.query("VOUT1?") == "0.000"  # output still off
 
     psu.write("OUT1")

@@ -30,7 +30,7 @@ docs/instruments/
 | `prodigit_3311g.md` | E-load Prodigit 3311G (tham khảo, chưa dùng) |
 | `tektronix_tbs2000b.md` | Oscilloscope Tektronix TBS2000B series |
 | `unit_ut8805e.md` | DMM UNI-T UT8805E |
-| `keithley_2100.md` | DMM Keithley 2100 (⚠️ manual hiện có chỉ là **calibration manual**) |
+| `keithley_2100.md` | DMM Keithley 2100; command map có lệnh đo, chưa xác minh trên thiết bị thật |
 | `ft232_i2c_mpsse_sample.md` | Ghi chú sample I2C/MPSSE (ftd2xx) |
 
 ## Thiết bị của dự án
@@ -41,5 +41,5 @@ docs/instruments/
 | E-load | Prodigit **3315G** trong mainframe 3302G | GPIB (NI GPIB-USB-HS) | **15 A / 60 V / 75 W**; CC/CV/CR/CP; có dynamic, OCP/OPP |
 | Oscilloscope | Tektronix TBS2204B (TBS2000B series) | USB/LAN | 4 kênh; `CURVe?` + `WFMOutpre` để lấy waveform |
 | DMM | UNI-T UT8805E | USB | Có `MEASure:VOLT/CURR`; manual không nêu chi tiết interface |
-| DMM | Keithley 2100 | USB | ⚠️ tài liệu hiện tại chỉ có lệnh calibration/configuration, **không có lệnh đo** |
+| DMM | Keithley 2100 | Theo cấu hình VISA; chưa xác minh trên bench | Driver hỗ trợ lệnh đo trong command map được cung cấp; xác minh cú pháp/range với manual chính thức trước khi dùng |
 | I2C/GPIO | FT232H | USB (D2XX driver) | Dùng `ftd2xx` + MPSSE; sample tham khảo `ftdi_mpsse_python` (MIT) |

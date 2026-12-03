@@ -14,13 +14,15 @@ Tài liệu kỹ thuật nội bộ: [`ARCHITECTURE.md`](ARCHITECTURE.md), [`DES
 
 ## 2. Trạng thái phiên bản
 
-Bản hiện tại đã xong T01–T04 (xem [`TASKS.md`](TASKS.md)).
+Bản hiện tại đã xong T01–T04 và có driver VISA ban đầu cho GPD-3303S, UT8805E,
+Keithley 2100 và TBS2204B; các test item và e-load thật chưa triển khai
+(xem [`TASKS.md`](TASKS.md)). K2100 chưa xác minh trên bench.
 
 | Lệnh | Trạng thái |
 |---|---|
 | `hpat --help`, `--version` | ✅ hoạt động |
 | `hpat list-tests` | ✅ hoạt động (chưa có test item nào) |
-| `hpat bench-check [--sim]` | ✅ hoạt động (FT232H thật đã có; PSU/e-load/scope/DMM ở T07–T09) |
+| `hpat bench-check [--sim]` | ✅ hoạt động (driver thật FT232H, GPD-3303S, UT8805E, Keithley 2100, TBS2204B; e-load đang chờ) |
 | `hpat run <plan.csv>` | ⚠️ mới chạy **preflight** (kiểm config + tạo run folder), chưa đo |
 | `hpat sim <plan.csv>` | ⏳ chưa triển khai (T05) |
 | `hpat validate <plan.csv>` | ⏳ chưa triển khai (T05) |
@@ -85,6 +87,30 @@ pip install -e .
 | E-load GPIB | NI-488.2 + GPIB-USB-HS | NI MAX → Devices |
 | FT232H | FTDI D2XX (CDM) | `python -c "import ftd2xx; print(ftd2xx.listDevices())"` |
 | FT232H | **Gỡ VCP** cho thiết bị FT232H (D2XX và VCP không bind cùng lúc) | Device Manager |
+
+### API driver PSU, DMM và scope
+
+- `GwinstekGpd3303sDriver` cung cấp `set_voltage()`, `set_current_limit()`,
+  `get_voltage_setpoint()`, `get_current_limit()`, `measure_voltage()`,
+  `measure_current()` và `set_output()`. Output là lệnh global cho CH1/CH2/CH3;
+  CH1/CH2 giới hạn theo cấu hình, tối đa 30 V/3 A mỗi kênh. `set_tracking_mode()`
+  luôn tắt output trước khi đổi mode. Serial dùng 9600 baud, 8-N-1, không flow control.
+
+- `Ut8805EDriver.measure_voltage_dc(measurement_range="AUTO")` và
+  `Ut8805EDriver.measure_current_dc(measurement_range="AUTO", terminals="SMALL")` trả về
+  giá trị DC theo đơn vị V/A. Khi đo dòng trên 200 mA, chọn `terminals="BIG"`.
+- `TektronixTbs2204bDriver` cung cấp `measure(channel, "VPP"|"VRMS"|"FREQ"|"MEAN")`,
+  điều khiển vertical scale/timebase/edge trigger, `acquire_single(channel)` và
+  `read_waveform(channel)`. Waveform trả về `time_s`, `values`, `x_unit`, `y_unit`;
+  driver chuyển mã mẫu bằng preamble của scope.
+- `Keithley2100Driver` hỗ trợ đo AC/DC voltage/current, resistance (2-/4-wire), frequency,
+  period, temperature, continuity và diode; `measure_current_from_shunt_dc()` tính dòng từ
+  điện áp shunt và `shunt_ohm` trong config. Driver theo command map được cung cấp; xác minh
+  cú pháp, range và kết nối trên bench trước khi sử dụng.
+- Lệnh SCPI và giới hạn được đối chiếu trong
+  [`unit_ut8805e.md`](instruments/processed/unit_ut8805e.md) và
+  [`tektronix_tbs2000b.md`](instruments/processed/tektronix_tbs2000b.md),
+  [`keithley_2100.md`](instruments/processed/keithley_2100.md).
 
 ## 5. Cấu hình bench
 
@@ -303,9 +329,9 @@ EFF_BUCK1,1,BUCK1,12.0,0.5,3.0,0.5,2,200,85.0,,%,0x21=0x1F
 | `Config file not found` | Sai đường dẫn `--config` | Kiểm tra `config/instruments.yaml` |
 | `missing required instrument roles` | Thiếu role bắt buộc | Thêm `psu`/`eload`/`scope`/`ft232h` |
 | `unknown instrument roles` | Gõ sai tên role | Dùng đúng tên trong bảng role |
-| `no real implementation yet` | Driver thật chưa có (T03) | Dùng `--sim`, hoặc chờ T07–T09 |
+| `no real implementation yet` | Driver e-load thật chưa có | Dùng `--sim` cho tới khi T08 hoàn thành |
 | `cannot open VISA resource` | Sai resource, thiếu NI-VISA, thiết bị đang bận | Kiểm tra NI MAX, đóng phần mềm khác |
-| Keithley 2100 không đo được | Tài liệu hiện có chỉ là calibration manual | Dùng UT8805E cho role đo; bổ sung manual |
+| Keithley 2100 không đo được hoặc báo lỗi | Command map/range hoặc kết nối VISA chưa được xác minh trên thiết bị | Kiểm tra resource và manual chính thức; xác minh trên bench trước khi dùng, hoặc dùng UT8805E |
 | GPIB không thấy | Thiếu NI-488.2 / sai địa chỉ | Cài NI-488.2, kiểm tra address trên e-load |
 | FT232H lỗi mở | Chưa cài D2XX hoặc còn VCP | Cài D2XX, gỡ VCP cho thiết bị |
 | `No module named hpat` | Chưa `pip install -e .` và không đứng ở thư mục project | Cài editable hoặc `cd` vào project |
@@ -325,11 +351,12 @@ Quy ước code: xem [`RULES.md`](RULES.md). Tiến độ: [`PROGRESS.md`](PROGR
 
 - Chưa đo thật: `run`/`sim`/`validate` sẽ hoàn thiện ở T05–T15.
 - Chưa có test item nào được đăng ký.
-- Driver thật: FT232H đã có (T04); PSU, e-load, scope, DMM ở T07–T09.
+- Driver thật: FT232H, GPD-3303S, UT8805E và TBS2204B đã có; e-load đang chờ T08.
+- DMM/scope có API điều khiển và mô phỏng; tích hợp vào test item/render waveform vẫn đang làm.
 - FT232H: chỉ hỗ trợ I2C 7-bit + register 8-bit; chưa có 10-bit/SMBus PEC.
   Clock stretching phải bật thủ công và phụ thuộc đấu dây.
 - Giới hạn phần cứng: PSU 30 V/3 A × 2 kênh (sequencing tối đa 2 rail);
   e-load 3315G 15 A/60 V/75 W.
-- Keithley 2100: tài liệu hiện có chỉ có lệnh calibration → chưa dùng để đo.
+- Keithley 2100: driver hỗ trợ các phép đo trong command map được cung cấp; chưa xác minh lệnh, range và kết nối trên bench.
 - Nguồn SCPI chuẩn: [`instruments/processed/`](instruments/processed/);
   `instruments/raw/` chỉ để lưu trữ PDF gốc.

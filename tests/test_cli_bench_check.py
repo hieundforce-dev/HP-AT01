@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 from hpat.cli import app
+from hpat.drivers.base import VisaInstrument
 from hpat.drivers import ft232h_driver
 from hpat.drivers.ft232h_mpsse import MpsseError
 from typer.testing import CliRunner
@@ -38,18 +39,23 @@ def test_bench_check_sim_all_ok(tmp_path: Path) -> None:
     assert "All 4 instruments OK." in result.output
 
 
-def test_bench_check_real_mode_fails_until_drivers_exist(
+def test_bench_check_real_mode_reports_missing_drivers_and_blocked_hardware(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     def fail(**_kwargs: object) -> None:
         raise MpsseError("FT232H: D2XX library not available")
 
+    def reject_visa(self: VisaInstrument) -> None:
+        raise RuntimeError(f"{self.role}: VISA access blocked for this test")
+
     monkeypatch.setattr(ft232h_driver, "open_ft232h", fail)
+    monkeypatch.setattr(VisaInstrument, "open", reject_visa)
     result = runner.invoke(app, ["bench-check", "--config", str(write_config(tmp_path))])
 
     assert result.exit_code == 1
     assert "FAIL" in result.output
     assert "4/4 instrument(s) failed." in result.output
+    assert "scope" in result.output
 
 
 def test_bench_check_reports_config_error(tmp_path: Path) -> None:

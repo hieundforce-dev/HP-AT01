@@ -1,16 +1,14 @@
-"""Driver registry: maps a configured driver name to a driver class.
-
-Real drivers are registered here as they are implemented (T07-T09). Until
-then, only the simulated drivers exist, so ``bench-check`` without ``--sim``
-reports a clear "not implemented yet" error instead of touching hardware.
-"""
+"""Driver registry: map each configured driver name to its implementation."""
 
 from __future__ import annotations
 
 from hpat.core.config import InstrumentConfig
 from hpat.core.errors import InstrumentError
 from hpat.drivers.base import Instrument
+from hpat.drivers.dmm_keithley2100 import Keithley2100Driver
+from hpat.drivers.dmm_ut8805e import Ut8805EDriver
 from hpat.drivers.ft232h_driver import Ft232hDriver
+from hpat.drivers.gwinstek_gpd3303s import GwinstekGpd3303sDriver
 from hpat.drivers.sim.instruments import (
     SimEload,
     SimFt232h,
@@ -20,6 +18,7 @@ from hpat.drivers.sim.instruments import (
     SimScope,
     SimUt8805E,
 )
+from hpat.drivers.tektronix_tbs2204b import TektronixTbs2204bDriver
 
 SIM_DRIVERS: dict[str, type[Instrument]] = {
     "gwinstek_gpd3303s": SimPsu,
@@ -31,9 +30,12 @@ SIM_DRIVERS: dict[str, type[Instrument]] = {
     "ft232h": SimFt232h,
 }
 
-#: Filled in by later tasks (T07, T08, T09).
 REAL_DRIVERS: dict[str, type[Instrument]] = {
     "ft232h": Ft232hDriver,
+    "dmm_ut8805e": Ut8805EDriver,
+    "dmm_keithley2100": Keithley2100Driver,
+    "tektronix_tbs2204b": TektronixTbs2204bDriver,
+    "gwinstek_gpd3303s": GwinstekGpd3303sDriver,
 }
 
 

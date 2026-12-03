@@ -38,11 +38,10 @@
       verify, Pass/Fail.
       **AC:** plan mẫu chạy trên sim, sai expected → FAIL; đúng → PASS.
 
-- [ ] **T07 — DMM drivers** — UT8805E trước (đủ tài liệu đo); Keithley 2000/2100 chỉ dùng các lệnh
-      có trong `processed/` (hiện K2100 chỉ có lệnh calibration → **chưa đo được**); map vai trò
+- [x] **T07 — DMM drivers** — UT8805E và Keithley 2100 driver; map vai trò
       `dmm_vin` / `dmm_vout` / `dmm_iout` (+ shunt) trong config, sim.
-      **AC:** bench-check đọc được giá trị từ sim; đổi vai trò DMM chỉ sửa YAML;
-      role đo thật dùng UT8805E cho tới khi có tài liệu K2100.
+      **AC:** bench-check đọc được giá trị từ sim; đổi vai trò DMM chỉ sửa YAML.
+      K2100 driver theo command map được cung cấp; cú pháp/range và kết nối vẫn cần xác minh trên bench.
 
 - [ ] **T08 — PSU GPD-3303S + e-load Prodigit 3315G + safety interlocks** — driver + SCPI command map
       (nguồn: `docs/instruments/processed/{gwinstek_gpd3303s,prodigit_3315g}.md`):
