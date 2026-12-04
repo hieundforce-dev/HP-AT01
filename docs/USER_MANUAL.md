@@ -14,18 +14,18 @@ Tài liệu kỹ thuật nội bộ: [`ARCHITECTURE.md`](ARCHITECTURE.md), [`DES
 
 ## 2. Trạng thái phiên bản
 
-Bản hiện tại đã xong T01–T04 và có driver VISA ban đầu cho GPD-3303S, UT8805E,
-Keithley 2100 và TBS2204B; các test item và e-load thật chưa triển khai
-(xem [`TASKS.md`](TASKS.md)). K2100 chưa xác minh trên bench.
+Bản hiện tại đã xong T01–T05, gồm runner CSV và test item `dummy` để kiểm chứng
+repeat, giới hạn PASS/FAIL và tổng hợp kết quả. Các test item PMIC và e-load thật
+chưa triển khai (xem [`TASKS.md`](TASKS.md)). K2100 chưa xác minh trên bench.
 
 | Lệnh | Trạng thái |
 |---|---|
 | `hpat --help`, `--version` | ✅ hoạt động |
-| `hpat list-tests` | ✅ hoạt động (chưa có test item nào) |
+| `hpat list-tests` | ✅ hoạt động (`dummy`) |
 | `hpat bench-check [--sim]` | ✅ hoạt động (driver thật FT232H, GPD-3303S, UT8805E, Keithley 2100, TBS2204B; e-load đang chờ) |
-| `hpat run <plan.csv>` | ⚠️ mới chạy **preflight** (kiểm config + tạo run folder), chưa đo |
-| `hpat sim <plan.csv>` | ⏳ chưa triển khai (T05) |
-| `hpat validate <plan.csv>` | ⏳ chưa triển khai (T05) |
+| `hpat run <plan.csv>` | ✅ chạy plugin đã đăng ký và ghi CSV kết quả |
+| `hpat sim <plan.csv>` | ✅ chạy plugin ở chế độ simulation |
+| `hpat validate <plan.csv>` | ✅ kiểm tra schema và số lần đo |
 
 ## 3. Yêu cầu hệ thống
 
@@ -263,19 +263,20 @@ hpat run <plan.csv> --config config\instruments.yaml --dut-sn SN12345
 
 Hiện tại lệnh này:
 
-1. Đọc và validate config.
+1. Đọc config và validate plan CSV.
 2. Tạo thư mục `runs\<timestamp>_<plan>_<SN>\`.
-3. Ghi `logs\run.log`.
-4. Dừng với thông báo `'run' is not implemented yet (T05)` và exit code `2`.
+3. Ghi `logs\run.log`, chạy test item đã đăng ký và ghi `results\<test_item>.csv`
+   cùng `results\summary.csv`.
 
-Khi các task sau hoàn thành, bước 4 sẽ được thay bằng chạy test thật.
+Hiện chỉ có `dummy`, không truy cập thiết bị thật. Dùng `sim` để đánh dấu run
+simulation; các test item PMIC sẽ được bổ sung ở các task sau.
 
 ### 7.3 Các lệnh khác
 
 ```powershell
 hpat list-tests                        # danh sách test item + cột CSV
-hpat validate <plan.csv>               # kiểm tra plan (T05)
-hpat sim <plan.csv>                    # chạy trên bench giả lập (T05)
+hpat validate <plan.csv>               # kiểm tra plan, không tạo run folder
+hpat sim <plan.csv> --config config\instruments.yaml
 ```
 
 ### 7.4 Exit code
@@ -283,8 +284,8 @@ hpat sim <plan.csv>                    # chạy trên bench giả lập (T05)
 | Code | Ý nghĩa |
 |---|---|
 | 0 | Thành công |
-| 1 | Lỗi config / thiết bị / plan |
-| 2 | Chức năng chưa được triển khai |
+| 1 | Lỗi config/plan hoặc có phép đo FAIL |
+| 2 | Dành cho lệnh chưa triển khai |
 
 ## 8. Output của một lần chạy
 
@@ -300,9 +301,34 @@ runs/2026-11-25_143012_efficiency_buck1_SN12345/
 - Giá trị đo **không làm tròn**; đơn vị ở cột `unit`.
 - Log: `HH:MM:SS.mmm LEVEL module — message`; `--verbose` thêm SCPI TX/RX.
 
-## 9. Test plan CSV (dự kiến)
+## 9. Test plan CSV
 
-Mỗi test item có format riêng. Ví dụ efficiency (sẽ chốt ở T10):
+Các cột chung là `test_id,test_item,enabled,repeat,limit_min,limit_max`.
+Test item `dummy` cần thêm `value,unit`; ví dụ:
+
+```csv
+test_id,test_item,enabled,repeat,value,unit,limit_min,limit_max
+DUMMY_1,dummy,1,2,1.25,V,1.0,1.5
+DUMMY_2,dummy,1,2,2.50,V,2.0,3.0
+DUMMY_3,dummy,1,2,3.75,V,3.5,4.0
+```
+
+Mỗi dòng bật tạo `repeat` phép đo. `dummy` dùng `value` làm giá trị đo để kiểm
+tra runner; `limit_min`/`limit_max` trống nghĩa là không áp dụng giới hạn.
+
+Test item `i2c_reg` cần các cột `address,register,value,expected`; `address` là
+slave address I2C 7-bit, `register` là register 8-bit. Ví dụ chạy hai lần:
+
+```csv
+test_id,test_item,enabled,repeat,address,register,value,expected,limit_min,limit_max
+I2C_CFG1,i2c_reg,1,2,0x50,0x10,0xAB,0xAB,,
+```
+
+Mỗi lần lặp ghi `value` qua FT232H, đọc lại rồi so sánh với `expected`. Dùng
+`hpat sim <plan.csv> --config config\instruments.yaml` để kiểm tra không cần bus
+phần cứng; giá trị đọc sai sẽ tạo dòng FAIL và exit code `1`.
+
+Ví dụ efficiency (schema sẽ chốt ở T10):
 
 ```csv
 test_id,enabled,rail,vin_v,iout_start_a,iout_stop_a,iout_step_a,repeat,settle_ms,limit_min,limit_max,unit,register_writes
@@ -349,8 +375,8 @@ Quy ước code: xem [`RULES.md`](RULES.md). Tiến độ: [`PROGRESS.md`](PROGR
 
 ## 13. Giới hạn hiện tại
 
-- Chưa đo thật: `run`/`sim`/`validate` sẽ hoàn thiện ở T05–T15.
-- Chưa có test item nào được đăng ký.
+- Chưa có test item đo thông số PMIC; hiện có `dummy` và `i2c_reg`.
+- `dummy` không mở thiết bị; `i2c_reg` dùng FT232H thật hoặc mô phỏng.
 - Driver thật: FT232H, GPD-3303S, UT8805E và TBS2204B đã có; e-load đang chờ T08.
 - DMM/scope có API điều khiển và mô phỏng; tích hợp vào test item/render waveform vẫn đang làm.
 - FT232H: chỉ hỗ trợ I2C 7-bit + register 8-bit; chưa có 10-bit/SMBus PEC.

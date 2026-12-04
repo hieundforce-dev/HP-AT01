@@ -22,7 +22,10 @@ def test_version_option() -> None:
     assert __version__ in result.output
 
 
-def test_list_tests_returns_empty_registry() -> None:
+def test_list_tests_lists_dummy_plugin_and_schema() -> None:
     result = runner.invoke(app, ["list-tests"])
     assert result.exit_code == 0
-    assert "No test items registered yet" in result.output
+    assert "dummy" in result.output
+    assert "value, unit" in result.output
+    assert "i2c_reg" in result.output
+    assert "ft232h" in result.output

@@ -29,14 +29,18 @@
       ✅ Code + 22 unit test pass (fake transport); `bench-check` báo lỗi D2XX rõ ràng.
       ⏳ Scan bus thật kiểm tra ở T16 (chưa có FT232H trên máy dev).
 
-- [ ] **T05 — Plugin framework + runner + results** — `BaseTest`/registry, load plan CSV theo schema
+- [x] **T05 — Plugin framework + runner + results** — `BaseTest`/registry, load plan CSV theo schema
       từng test, vòng lặp `repeat`, ghi `results/*.csv` + `summary.csv`, bảng tổng hợp console,
       test item `dummy` để kiểm chứng.
       **AC:** plan dummy 3 case × repeat 2 → CSV 6 dòng + summary đúng mean/min/max.
+      ✅ Đạt: 3 case × repeat 2 tạo 6 dòng kết quả; CLI validate/run/sim/list-tests hoạt động,
+      PASS/FAIL và summary đúng; toàn bộ pytest pass.
 
-- [ ] **T06 — Test item: I2C register R/W** — plan CSV (address, value, expected, repeat), ghi/đọc
+- [x] **T06 — Test item: I2C register R/W** — plan CSV (address, register, value, expected, repeat), ghi/đọc
       verify, Pass/Fail.
       **AC:** plan mẫu chạy trên sim, sai expected → FAIL; đúng → PASS.
+      ✅ Đạt: `i2c_reg` chạy qua FT232H thật/sim; kiểm tra địa chỉ 7-bit và register/value 8-bit;
+      plan sim expected đúng → PASS, sai → FAIL.
 
 - [x] **T07 — DMM drivers** — UT8805E và Keithley 2100 driver; map vai trò
       `dmm_vin` / `dmm_vout` / `dmm_iout` (+ shunt) trong config, sim.

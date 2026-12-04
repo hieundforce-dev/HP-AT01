@@ -6,14 +6,17 @@
 
 - **T04 hoàn thành (code + unit test).** FT232H I2C/GPIO qua `ftd2xx` + MPSSE; 65 test pass;
   `bench-check --sim` 7/7 OK; `bench-check` thật báo lỗi D2XX rõ ràng.
+- **T05 hoàn thành:** plugin `BaseTest`/registry, CSV validation, repeat runner, result/summary CSV,
+  console summary và test item `dummy`; CLI `run`/`sim`/`validate`/`list-tests`.
 - **Driver thiết bị (một phần T07-T09):** đã thêm driver VISA GPD-3303S, UT8805E,
   Keithley 2100 và Tektronix TBS2204B; e-load và tích hợp test item chưa xong.
   K2100 dùng command map được cung cấp, chưa xác minh trên bench thật.
 - **Đã review PR #1 (doc_upgrade)**: 7 file SCPI processed + 5 PDF; không đổi code.
 - Đã đồng bộ tài liệu với phần cứng thực: e-load **Prodigit 3315G** (15 A/60 V/75 W),
   PSU **30 V/3 A**, chỉ 2 kênh lập trình; command map đo K2100 đã có nhưng cần xác minh.
-- **Tiếp theo: T05 — Plugin framework + runner + results.**
-- `run` vẫn dừng ở "not implemented (T05)" sau preflight; `sim`/`validate` chưa làm.
+- **T06 hoàn thành:** test item `i2c_reg` ghi/đọc verify trên FT232H thật hoặc sim; địa chỉ
+  I2C tách biệt khỏi địa chỉ register trong simulator.
+- **Tiếp theo: T07 — DMM drivers** (driver đã có, tích hợp test item tiếp tục sau).
 - ⏳ Chưa có FT232H trên máy dev → scan bus thật kiểm tra ở T16.
 
 ## Đã hoàn thành
@@ -37,6 +40,10 @@
   `REAL_DRIVERS`; I2C 7-bit + register 8-bit, multi-byte, repeated START, ACK/NACK, scan,
   clock stretching (tuỳ chọn), GPIO ACBUS0-7 (input mặc định); fake-transport unit tests;
   `THIRD_PARTY_NOTICES.md` (MIT, `ftdi_mpsse_python`); 65 test pass.
+- **T05:** `hpat/tests/` plugin API + registry + runner; CSV plan validation; `dummy` test item;
+  UTF-8 BOM result/summary CSV, console summary, repeat + limit evaluation; toàn bộ pytest pass.
+- **T06:** plugin `i2c_reg`, required-instrument lifecycle trong CLI, readback so với `expected`,
+  CSV kết quả ghi cả expected/read value; sim giữ register riêng theo slave address và register.
 - **Tài liệu:** `docs/USER_MANUAL.md` (cài đặt, cấu hình, lệnh, output, an toàn, xử lý sự cố).
 - **Review PR #1:** chuẩn hoá tên file processed (`gwinstek_gpd3303s.md`, `prodigit_3315g.md`,
   `tektronix_tbs2000b.md`, `unit_ut8805e.md`, `keithley_2100.md`…); `processed/` là nguồn SCPI

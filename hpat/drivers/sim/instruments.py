@@ -233,14 +233,14 @@ class SimFt232h(SimInstrument):
 
     def __init__(self, role: str, config: Any) -> None:
         super().__init__(role, config)
-        self.registers: dict[int, int] = {}
+        self.registers: dict[tuple[int, int], int] = {}
         self.gpio_state: int = 0
 
     def i2c_write(self, address: int, register: int, value: int) -> None:
-        self.registers[register] = value & 0xFF
+        self.registers[(address, register)] = value & 0xFF
 
     def i2c_read(self, address: int, register: int) -> int:
-        return self.registers.get(register, 0)
+        return self.registers.get((address, register), 0)
 
     def set_gpio(self, pin: int, level: bool) -> None:
         if level:

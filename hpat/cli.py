@@ -1,11 +1,12 @@
 """Command line interface for HP-AT01.
 
 Commands are registered here; the heavy lifting lives in ``hpat.core`` and
-``hpat.tests``. Each command is a stub until its task is implemented.
+``hpat.tests``.
 """
 
 from __future__ import annotations
 
+from contextlib import ExitStack
 from pathlib import Path
 
 import typer
@@ -18,6 +19,11 @@ from hpat.core.config import load_config
 from hpat.core.errors import HpatError
 from hpat.core.logging_setup import setup_logging
 from hpat.core.runfolder import create_run_folder
+from hpat.drivers.base import Instrument
+from hpat.drivers.registry import create_instrument
+from hpat.tests.base import TestContext
+from hpat.tests.registry import list_tests as registered_tests
+from hpat.tests.runner import load_plan, run_cases
 
 app = typer.Typer(
     name="hpat",
@@ -45,9 +51,91 @@ _VERBOSE_OPTION = typer.Option(
 )
 
 
-def _not_implemented(command: str, task: str) -> None:
-    typer.secho(f"'{command}' is not implemented yet ({task}).", fg=typer.colors.YELLOW)
-    raise typer.Exit(code=2)
+def _show_results(
+    results: list[dict[str, object]],
+    summary: list[dict[str, object]],
+    run_root: Path,
+) -> None:
+    result_table = Table(title="Test results")
+    for column in ("#", "Test ID", "Test item", "Run", "Value", "Expected", "Unit", "Status"):
+        result_table.add_column(column)
+    for index, row in enumerate(results, start=1):
+        result_table.add_row(
+            str(index),
+            str(row["test_id"]),
+            str(row["test_item"]),
+            str(row["run_index"]),
+            str(row["value"]),
+            str(row["expected"]),
+            str(row["unit"]),
+            str(row["pass_fail"]),
+        )
+    Console(width=110).print(result_table)
+
+    summary_table = Table(title="Summary")
+    for column in ("Test ID", "Test item", "N", "Mean", "Min", "Max", "Unit", "Status"):
+        summary_table.add_column(column)
+    for row in summary:
+        summary_table.add_row(
+            str(row["test_id"]),
+            str(row["test_item"]),
+            str(row["n"]),
+            str(row["mean"]),
+            str(row["min"]),
+            str(row["max"]),
+            str(row["unit"]),
+            str(row["pass_fail"]),
+        )
+    Console(width=110).print(summary_table)
+
+    passed = sum(row["pass_fail"] == "PASS" for row in results)
+    failed = len(results) - passed
+    typer.echo(f"Result: {passed} PASS / {failed} FAIL")
+    typer.echo(f"Output: {run_root}")
+    if failed:
+        raise typer.Exit(code=1)
+
+
+def _execute_plan(
+    plan: Path,
+    config: Path,
+    dut_sn: str,
+    verbose: bool,
+    simulation: bool | None,
+) -> None:
+    try:
+        bench = load_config(config)
+        cases = load_plan(plan)
+        run_dir = create_run_folder(Path("runs"), plan, dut_sn)
+        logger = setup_logging(run_dir.log_file, verbose)
+        is_simulation = bench.simulation if simulation is None else simulation
+        logger.info(
+            "start run plan=%s dut=%s simulation=%s",
+            plan.name,
+            dut_sn,
+            is_simulation,
+        )
+        instruments: dict[str, Instrument] = {}
+        with ExitStack() as stack:
+            required_roles = sorted(
+                {role for case in cases for role in case.test.required_instruments}
+            )
+            for role in required_roles:
+                instrument = create_instrument(role, bench.instrument(role), is_simulation)
+                stack.callback(instrument.close)
+                instrument.open()
+                instruments[role] = instrument
+            results, summary = run_cases(
+                cases,
+                run_dir.results,
+                TestContext(simulation=is_simulation, instruments=instruments),
+            )
+    except HpatError as exc:
+        typer.secho(f"Error: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1) from exc
+
+    typer.echo(f"Run folder: {run_dir.root}")
+    _show_results(results, summary, run_dir.root)
 
 
 @app.command()
@@ -63,21 +151,7 @@ def run(
     verbose: bool = _VERBOSE_OPTION,
 ) -> None:
     """Run a test plan on the real bench."""
-    try:
-        bench = load_config(config)
-        run_dir = create_run_folder(Path("runs"), plan, dut_sn)
-        logger = setup_logging(run_dir.log_file, verbose)
-    except HpatError as exc:
-        typer.secho(f"Error: {exc}", fg=typer.colors.RED, err=True)
-        raise typer.Exit(code=1) from exc
-
-    logger.info(
-        "preflight ok: %d instruments configured, simulation=%s",
-        len(bench.instruments),
-        bench.simulation,
-    )
-    typer.echo(f"Run folder: {run_dir.root}")
-    _not_implemented("run", "T05")
+    _execute_plan(plan, config, dut_sn, verbose, simulation=None)
 
 
 @app.command()
@@ -93,7 +167,7 @@ def sim(
     verbose: bool = _VERBOSE_OPTION,
 ) -> None:
     """Run a test plan against simulated instruments."""
-    _not_implemented("sim", "T05")
+    _execute_plan(plan, config, dut_sn, verbose, simulation=True)
 
 
 @app.command()
@@ -106,13 +180,33 @@ def validate(
     ),
 ) -> None:
     """Validate a test plan without opening any instrument."""
-    _not_implemented("validate", "T05")
+    try:
+        cases = load_plan(plan)
+    except HpatError as exc:
+        typer.secho(f"Error: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1) from exc
+
+    measurement_count = sum(case.repeat for case in cases)
+    typer.echo(
+        f"Plan valid: {len(cases)} case(s), {measurement_count} measurement(s), "
+        f"{len(registered_tests())} test item(s) registered."
+    )
 
 
 @app.command("list-tests")
 def list_tests() -> None:
     """List registered test items and their CSV columns."""
-    typer.echo("No test items registered yet.")
+    table = Table(title="Registered test items")
+    table.add_column("Test item", style="bold")
+    table.add_column("Required plan columns")
+    table.add_column("Common plan columns")
+    table.add_column("Required instruments")
+    for test in registered_tests():
+        required = ", ".join(test.required_columns) or "-"
+        common = "test_id, test_item, enabled, repeat, limit_min, limit_max"
+        instruments = ", ".join(test.required_instruments) or "-"
+        table.add_row(test.item_name, required, common, instruments)
+    Console(width=110).print(table)
 
 
 @app.command("bench-check")

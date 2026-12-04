@@ -37,7 +37,7 @@ Output: runs/2026-11-25_143012_efficiency_buck1_SN12345/
 runs/2026-11-25_143012_efficiency_buck1_SN12345/
 ├── plan_copy.csv          # bản sao plan đã chạy
 ├── results/
-│   ├── efficiency.csv     # 1 dòng / 1 lần đo
+│   ├── dummy.csv          # 1 dòng / 1 lần đo (test item mẫu)
 │   └── summary.csv        # tổng hợp theo test_id
 ├── waveforms/
 │   ├── RIPPLE_BUCK1_0001.png
@@ -67,6 +67,7 @@ Tên run: `runs/<YYYY-MM-DD_HHMMSS>_<plan-stem>_<dut-sn>/`.
 | `condition` | `Vin=12.0;Iout=0.5` |
 | `measurement` | `efficiency` |
 | `value` | `87.123456` |
+| `expected` | *(rỗng, trừ test item cần đối chiếu giá trị mong đợi)* |
 | `unit` | `%` |
 | `limit_min` | `85.0` |
 | `limit_max` | *(rỗng)* |
@@ -76,7 +77,31 @@ Tên run: `runs/<YYYY-MM-DD_HHMMSS>_<plan-stem>_<dut-sn>/`.
 
 Test item được phép thêm cột riêng ở cuối (ví dụ `vin_v`, `vout_v`, `iout_a`, `vpp_mv`).
 
-**Ví dụ plan input (efficiency):**
+**Plan dùng để kiểm chứng runner (dummy):**
+
+```csv
+test_id,test_item,enabled,repeat,value,unit,limit_min,limit_max
+DUMMY_1,dummy,1,2,1.25,V,1.0,1.5
+DUMMY_2,dummy,1,2,2.50,V,2.0,3.0
+DUMMY_3,dummy,1,2,3.75,V,3.5,4.0
+```
+
+`dummy` trả lại `value` làm kết quả đo, cho phép kiểm thử repeat, PASS/FAIL và
+tổng hợp mà không cần truy cập thiết bị. `summary.csv` có một dòng cho mỗi
+`test_id`, với `n`, `mean`, `min`, `max` và PASS chỉ khi mọi lần lặp đều PASS.
+
+**Plan I2C register read/write:**
+
+```csv
+test_id,test_item,enabled,repeat,address,register,value,expected,limit_min,limit_max
+I2C_CFG1,i2c_reg,1,2,0x50,0x10,0xAB,0xAB,,
+```
+
+`address` là địa chỉ slave 7-bit; `register` là địa chỉ thanh ghi 8-bit.
+Mỗi lần lặp ghi `value`, đọc lại register và so sánh chính xác với `expected`;
+mismatch cho kết quả FAIL.
+
+**Ví dụ plan input (efficiency, dành cho test item tương lai):**
 
 ```csv
 test_id,enabled,rail,vin_v,iout_start_a,iout_stop_a,iout_step_a,repeat,settle_ms,limit_min,limit_max,unit,register_writes
