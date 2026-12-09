@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
-
 from hpat.core.config import InstrumentConfig
 from hpat.core.errors import InstrumentError
 from hpat.drivers.dmm_ut8805e import Ut8805EDriver
@@ -57,6 +56,52 @@ def test_ut8805e_rejects_unsupported_range_or_terminal() -> None:
         dmm.measure_current_dc(terminals="10A")
     with pytest.raises(InstrumentError, match="requires terminals='BIG'"):
         dmm.measure_current_dc("10A")
+
+
+def test_ut8805e_configures_temperature_and_reads_configured_measurement() -> None:
+    resource = FakeResource({"READ?": "23.5\n"})
+    dmm = Ut8805EDriver("dmm_vin", make_config("dmm_ut8805e"), resource_obj=resource)
+
+    dmm.configure_temperature(probe_type="TCOUPLE", unit="F")
+
+    assert dmm.read() == pytest.approx(23.5)
+    assert resource.writes == ["CONF:TEMP TCOUPLE,J", "UNIT:TEMP F"]
+    assert resource.queries == ["READ?"]
+
+
+@pytest.mark.parametrize(
+    ("probe_type", "sensor_type", "unit", "command"),
+    [
+        ("RTD", "PT100", "C", "MEAS:TEMP? RTD,PT100"),
+        ("THER", "KITS90", "F", "MEAS:TEMP? THER,KITS90"),
+    ],
+)
+def test_ut8805e_measures_temperature_with_documented_probe_types(
+    probe_type: str,
+    sensor_type: str,
+    unit: str,
+    command: str,
+) -> None:
+    resource = FakeResource({command: "36.6"})
+    dmm = Ut8805EDriver("dmm_vin", make_config("dmm_ut8805e"), resource_obj=resource)
+
+    assert dmm.measure_temperature(probe_type, sensor_type, unit) == pytest.approx(36.6)
+    assert resource.writes == [f"UNIT:TEMP {unit}"]
+    assert resource.queries == [command]
+
+
+def test_ut8805e_rejects_unsupported_temperature_settings_and_nonfinite_readings() -> None:
+    resource = FakeResource({"READ?": "nan", "MEAS:TEMP? RTD,PT100": "inf"})
+    dmm = Ut8805EDriver("dmm_vin", make_config("dmm_ut8805e"), resource_obj=resource)
+
+    with pytest.raises(InstrumentError, match="unsupported sensor type"):
+        dmm.configure_temperature(probe_type="TCOUPLE", sensor_type="PT100")
+    with pytest.raises(InstrumentError, match="temperature unit"):
+        dmm.configure_temperature(unit="R")
+    with pytest.raises(InstrumentError, match="finite reading"):
+        dmm.read()
+    with pytest.raises(InstrumentError, match="finite reading"):
+        dmm.measure_temperature()
 
 
 def test_scope_configures_immediate_measurement_and_rejects_invalid_sentinel() -> None:

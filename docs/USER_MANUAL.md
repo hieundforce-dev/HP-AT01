@@ -99,6 +99,9 @@ pip install -e .
 - `Ut8805EDriver.measure_voltage_dc(measurement_range="AUTO")` và
   `Ut8805EDriver.measure_current_dc(measurement_range="AUTO", terminals="SMALL")` trả về
   giá trị DC theo đơn vị V/A. Khi đo dòng trên 200 mA, chọn `terminals="BIG"`.
+  Đo nhiệt độ có thể cấu hình bằng `configure_temperature(probe_type, sensor_type, unit)` rồi
+  gọi `read()`, hoặc dùng `measure_temperature(probe_type, sensor_type, unit)` để đo trực tiếp.
+  Probe/type được hỗ trợ theo command map UT8805E; unit là `C`, `F` hoặc `K`.
 - `TektronixTbs2204bDriver` cung cấp `measure(channel, "VPP"|"VRMS"|"FREQ"|"MEAN")`,
   điều khiển vertical scale/timebase/edge trigger, `acquire_single(channel)` và
   `read_waveform(channel)`. Waveform trả về `time_s`, `values`, `x_unit`, `y_unit`;
