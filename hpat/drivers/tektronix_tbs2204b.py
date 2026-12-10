@@ -4,13 +4,18 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 import numpy as np
 
 from hpat.core.config import InstrumentConfig
 from hpat.core.errors import InstrumentError
 from hpat.drivers.base import DEFAULT_RETRIES, DEFAULT_RETRY_DELAY_S, VisaInstrument
+
+_PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+_PNG_END = bytes.fromhex("0000000049454e44ae426082")
 
 _MEASUREMENT_TYPES = {
     "VPP": "PK2PK",
@@ -32,7 +37,7 @@ class Waveform:
 
 
 class TektronixTbs2204bDriver(VisaInstrument):
-    """TBS2000B-series SCPI control for measurements and ASCII waveforms."""
+    """TBS2000B-series SCPI control for measurements, waveforms, and screen images."""
 
     def __init__(
         self,
@@ -47,9 +52,7 @@ class TektronixTbs2204bDriver(VisaInstrument):
         if not isinstance(configured_channels, (list, tuple)):
             raise InstrumentError(f"{self.role}: scope option 'channels' must be a list")
         if any(
-            not isinstance(channel, int)
-            or isinstance(channel, bool)
-            or channel not in range(1, 5)
+            not isinstance(channel, int) or isinstance(channel, bool) or channel not in range(1, 5)
             for channel in configured_channels
         ):
             raise InstrumentError(f"{self.role}: scope channels must be integers from 1 to 4")
@@ -99,9 +102,7 @@ class TektronixTbs2204bDriver(VisaInstrument):
         self.write("ACQUIRE:STATE ON")
         response = self.query("*OPC?")
         if response != "1":
-            raise InstrumentError(
-                f"{self.role}: expected '*OPC?' to return '1', got {response!r}"
-            )
+            raise InstrumentError(f"{self.role}: expected '*OPC?' to return '1', got {response!r}")
 
     def measure(self, channel: int, measurement: str) -> float:
         """Return VPP, VRMS, FREQ, or MEAN for a channel."""
@@ -130,6 +131,46 @@ class TektronixTbs2204bDriver(VisaInstrument):
             )
         return value
 
+    def save_screenshot(self, destination: Path) -> Path:
+        """Save the displayed screen as a PNG on the scope's USB drive and the PC.
+
+        The caller must prepare the display and wait for any intended capture.
+        The scope must have writable USB storage mounted as USB0.
+        """
+        destination = Path(destination)
+        if destination.suffix.lower() != ".png":
+            raise InstrumentError(f"{self.role}: screenshot destination must end in .png")
+        if destination.exists() or destination.is_symlink():
+            raise InstrumentError(f"{self.role}: screenshot destination already exists")
+
+        scope_path = f"USB0/{uuid4().hex[:8].upper()}.PNG"
+        self.write("SAVE:IMAGE:FILEFORMAT PNG")
+        self.write(f'SAVE:IMAGE "{scope_path}"')
+        if self.query("*OPC?") != "1":
+            raise InstrumentError(f"{self.role}: scope did not confirm screenshot save completion")
+
+        resource = self.resource
+        termination = resource.read_termination
+        try:
+            # PNG data can contain the text terminator. Use VISA end-of-message.
+            resource.read_termination = None
+            self.write(f'FILESYSTEM:READFILE "{scope_path}"')
+            response = resource.read_raw()
+        except Exception as exc:
+            raise InstrumentError(
+                f"{self.role}: could not download {scope_path}; check scope USB storage "
+                "and the VISA connection"
+            ) from exc
+        finally:
+            resource.read_termination = termination
+
+        image = response.rstrip(b"\r\n")
+        if not image.startswith(_PNG_SIGNATURE) or not image.endswith(_PNG_END):
+            raise InstrumentError(f"{self.role}: received an invalid or incomplete PNG")
+        with destination.open("xb") as output:
+            output.write(image)
+        return destination
+
     def read_waveform(self, channel: int) -> Waveform:
         """Read an ASCII waveform and convert digitizing levels using its preamble."""
         self._validate_channel(channel)
@@ -143,7 +184,9 @@ class TektronixTbs2204bDriver(VisaInstrument):
 
         x_increment = self._query_finite_float("WFMOUTPRE:XINCR?")
         if x_increment <= 0:
-            raise InstrumentError(f"{self.role}: waveform sample interval must be greater than zero")
+            raise InstrumentError(
+                f"{self.role}: waveform sample interval must be greater than zero"
+            )
         x_zero = self._query_finite_float("WFMOUTPRE:XZERO?")
         y_multiplier = self._query_finite_float("WFMOUTPRE:YMULT?")
         y_offset = self._query_finite_float("WFMOUTPRE:YOFF?")

@@ -16,11 +16,14 @@ from rich.table import Table
 from hpat import __version__
 from hpat.core.bench import check_bench
 from hpat.core.config import load_config
-from hpat.core.errors import HpatError
+from hpat.core.errors import ConfigError, HpatError
 from hpat.core.logging_setup import setup_logging
 from hpat.core.runfolder import create_run_folder
 from hpat.drivers.base import Instrument
 from hpat.drivers.registry import create_instrument
+from hpat.drivers.tektronix_tbs2204b import TektronixTbs2204bDriver
+from hpat.dut.fixture import load_fixture
+from hpat.dut.registry import get_dut
 from hpat.tests.base import TestContext
 from hpat.tests.registry import list_tests as registered_tests
 from hpat.tests.runner import load_plan, run_cases
@@ -102,33 +105,48 @@ def _execute_plan(
     dut_sn: str,
     verbose: bool,
     simulation: bool | None,
+    dut_name: str | None,
+    fixture_path: Path | None,
 ) -> None:
     try:
         bench = load_config(config)
         cases = load_plan(plan)
+        is_simulation = bench.simulation if simulation is None else simulation
+        if (dut_name is None) != (fixture_path is None):
+            raise ConfigError("--dut and --fixture must be supplied together")
+        dut_type = get_dut(dut_name, is_simulation) if dut_name is not None else None
+        fixture = load_fixture(fixture_path) if fixture_path is not None else None
+        required_roles = {role for case in cases for role in case.test.required_instruments}
+        if dut_type is not None:
+            required_roles.update(dut_type.required_instruments)
+        instruments: dict[str, Instrument] = {
+            role: create_instrument(role, bench.instrument(role), is_simulation)
+            for role in sorted(required_roles)
+        }
+        dut = dut_type(instruments, bench, fixture) if dut_type and fixture else None
+        for case in cases:
+            case.test.validate_dut(case.parameters, dut)
+
         run_dir = create_run_folder(Path("runs"), plan, dut_sn)
         logger = setup_logging(run_dir.log_file, verbose)
-        is_simulation = bench.simulation if simulation is None else simulation
         logger.info(
-            "start run plan=%s dut=%s simulation=%s",
+            "start run plan=%s dut_sn=%s dut=%s fixture=%s simulation=%s",
             plan.name,
             dut_sn,
+            dut_name,
+            fixture_path,
             is_simulation,
         )
-        instruments: dict[str, Instrument] = {}
+        if fixture is not None:
+            (run_dir.root / "fixture.json").write_text(fixture.model_dump_json(indent=2), "utf-8")
         with ExitStack() as stack:
-            required_roles = sorted(
-                {role for case in cases for role in case.test.required_instruments}
-            )
-            for role in required_roles:
-                instrument = create_instrument(role, bench.instrument(role), is_simulation)
+            for instrument in instruments.values():
                 stack.callback(instrument.close)
                 instrument.open()
-                instruments[role] = instrument
             results, summary = run_cases(
                 cases,
                 run_dir.results,
-                TestContext(simulation=is_simulation, instruments=instruments),
+                TestContext(simulation=is_simulation, instruments=instruments, dut=dut),
             )
     except HpatError as exc:
         typer.secho(f"Error: {exc}", fg=typer.colors.RED, err=True)
@@ -149,9 +167,13 @@ def run(
     config: Path = _CONFIG_OPTION,
     dut_sn: str = _DUT_OPTION,
     verbose: bool = _VERBOSE_OPTION,
+    dut: str | None = typer.Option(None, "--dut", help="DUT model and revision."),
+    fixture: Path | None = typer.Option(None, "--fixture", help="DUT fixture YAML file."),
 ) -> None:
     """Run a test plan on the real bench."""
-    _execute_plan(plan, config, dut_sn, verbose, simulation=None)
+    _execute_plan(
+        plan, config, dut_sn, verbose, simulation=None, dut_name=dut, fixture_path=fixture
+    )
 
 
 @app.command()
@@ -165,9 +187,13 @@ def sim(
     config: Path = _CONFIG_OPTION,
     dut_sn: str = _DUT_OPTION,
     verbose: bool = _VERBOSE_OPTION,
+    dut: str | None = typer.Option(None, "--dut", help="DUT model and revision."),
+    fixture: Path | None = typer.Option(None, "--fixture", help="DUT fixture YAML file."),
 ) -> None:
     """Run a test plan against simulated instruments."""
-    _execute_plan(plan, config, dut_sn, verbose, simulation=True)
+    _execute_plan(
+        plan, config, dut_sn, verbose, simulation=True, dut_name=dut, fixture_path=fixture
+    )
 
 
 @app.command()
@@ -249,6 +275,25 @@ def bench_check(
         )
         raise typer.Exit(code=1)
     typer.secho(f"All {len(results)} instruments OK.", fg=typer.colors.GREEN)
+
+
+@app.command("scope-screenshot")
+def scope_screenshot(destination: Path, config: Path = _CONFIG_OPTION) -> None:
+    """Download the configured Tektronix scope's current screen as a PNG."""
+    try:
+        bench = load_config(config)
+        scope_config = bench.instruments.get("scope")
+        if scope_config is None or bench.simulation:
+            raise HpatError("A real scope must be enabled in the bench configuration")
+        scope = create_instrument("scope", scope_config, simulation=False)
+        if not isinstance(scope, TektronixTbs2204bDriver):
+            raise HpatError("The configured scope driver does not support screenshots")
+        with scope:
+            scope.save_screenshot(destination)
+    except (HpatError, OSError) as exc:
+        typer.secho(f"Error: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(f"Saved {destination}")
 
 
 def _version_callback(value: bool | None) -> None:

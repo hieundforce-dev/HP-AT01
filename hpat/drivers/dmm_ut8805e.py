@@ -2,12 +2,8 @@
 
 from __future__ import annotations
 
-import math
-from typing import Any
-
-from hpat.core.config import InstrumentConfig
 from hpat.core.errors import InstrumentError
-from hpat.drivers.base import DEFAULT_RETRIES, DEFAULT_RETRY_DELAY_S, VisaInstrument
+from hpat.drivers.dmm import VisaDmm
 
 _VOLTAGE_RANGES = {
     "AUTO": "AUTO",
@@ -66,18 +62,45 @@ _DIRECT_TEMPERATURE_SENSOR_TYPES = {
 }
 
 
-class Ut8805EDriver(VisaInstrument):
-    """Measurements using the documented UT8805E SCPI."""
+class Ut8805EDriver(VisaDmm):
+    """UNI-T UT8805E measurements and configuration."""
 
-    def __init__(
-        self,
-        role: str,
-        config: InstrumentConfig,
-        resource_obj: Any | None = None,
-        retries: int = DEFAULT_RETRIES,
-        retry_delay_s: float = DEFAULT_RETRY_DELAY_S,
-    ) -> None:
-        super().__init__(role, config, resource_obj, retries, retry_delay_s)
+    _ranges = {
+        "VOLT:DC": ("200mV", "2V", "20V", "200V", "1000V"),
+        "VOLT:AC": ("200mV", "2V", "20V", "200V", "750V"),
+        "CURR:DC": ("200uA", "2mA", "20mA", "200mA", "2A", "10A"),
+        "CURR:AC": ("20mA", "200mA", "2A", "10A"),
+        "FREQ": ("200mV", "2V", "20V", "200V", "750V"),
+    }
+    _autorange_modes = frozenset(_ranges)
+    _nplc_values = ("SLOW", "MEDIUM", "FAST")
+    _max_sample_count = 100_000
+
+    def set_current_terminals(self, mode: str, terminals: str) -> None:
+        """Select SMALL (200 mA) or BIG (10 A) for the AC/DC current input."""
+        function = self._function(mode)
+        selected = terminals.strip().upper() if isinstance(terminals, str) else None
+        if function not in {"CURR:DC", "CURR:AC"} or selected not in {"SMALL", "BIG"}:
+            raise InstrumentError(f"{self.role}: select idc or iac and SMALL or BIG terminals")
+        self.write(f"SENS:{function}:TERM {selected}")
+
+    def _set_manual_range(self, function: str, value: str) -> None:
+        if (
+            function.startswith("CURR:")
+            and value in {"2A", "10A"}
+            and self.query(f"SENS:{function}:TERM?").upper() != "BIG"
+        ):
+            raise InstrumentError(f"{self.role}: range {value} requires BIG terminals")
+        if function == "FREQ":
+            function = "FREQ:VOLT"
+        super()._set_manual_range(function, value)
+
+    def set_autorange(self, mode: str, enabled: bool = True) -> None:
+        """Enable or disable autoranging, including the frequency input range."""
+        if self._function(mode) == "FREQ":
+            self.write(f"SENS:FREQ:VOLT:RANG:AUTO {self._switch(enabled)}")
+            return
+        super().set_autorange(mode, enabled)
 
     def measure_voltage_dc(self, measurement_range: str = "AUTO") -> float:
         """Perform and return a DC voltage measurement in volts."""
@@ -103,9 +126,7 @@ class Ut8805EDriver(VisaInstrument):
                 f"{self.role}: current terminals must be 'SMALL' or 'BIG', got {terminals!r}"
             )
         if selected_range in {"2A", "10A"} and selected_terminals != "BIG":
-            raise InstrumentError(
-                f"{self.role}: range {selected_range} requires terminals='BIG'"
-            )
+            raise InstrumentError(f"{self.role}: range {selected_range} requires terminals='BIG'")
         self.write(f"CURR:DC:TERM {selected_terminals}")
         return self.query_float(f"MEAS:CURR:DC? {selected_range}")
 
@@ -125,13 +146,6 @@ class Ut8805EDriver(VisaInstrument):
         self.write(command)
         self.write(f"UNIT:TEMP {selected_unit}")
 
-    def read(self) -> float:
-        """Start the configured measurement and return its single reading."""
-        value = self.query_float("READ?")
-        if not math.isfinite(value):
-            raise InstrumentError(f"{self.role}: expected a finite reading from 'READ?'")
-        return value
-
     def measure_temperature(
         self,
         probe_type: str = "RTD",
@@ -146,10 +160,7 @@ class Ut8805EDriver(VisaInstrument):
         command = f"MEAS:TEMP? {selected_probe}"
         if selected_sensor is not None:
             command += f",{selected_sensor}"
-        value = self.query_float(command)
-        if not math.isfinite(value):
-            raise InstrumentError(f"{self.role}: expected a finite reading from {command!r}")
-        return value
+        return self._query_finite_float(command)
 
     def _select_range(self, value: str, supported: dict[str, str]) -> str:
         if not isinstance(value, str):
@@ -175,8 +186,7 @@ class Ut8805EDriver(VisaInstrument):
         if selected_probe not in supported_probes:
             choices = ", ".join(sorted(supported_probes))
             raise InstrumentError(
-                f"{self.role}: unsupported temperature probe type {probe_type!r}; "
-                f"choose {choices}"
+                f"{self.role}: unsupported temperature probe type {probe_type!r}; choose {choices}"
             )
 
         if sensor_type is not None and not isinstance(sensor_type, str):

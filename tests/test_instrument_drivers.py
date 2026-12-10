@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from base64 import b64decode
+from pathlib import Path
+
 import numpy as np
 import pytest
 from hpat.core.config import InstrumentConfig
@@ -186,3 +189,78 @@ def test_registry_exposes_real_drivers_and_scope_sim_measurement() -> None:
     simulated_scope.write("MEAS:IMMED:SOURCE1 CH2")
     simulated_scope.write("MEAS:IMMED:TYPE PK2PK")
     assert simulated_scope.query("MEAS:IMMED:VALUE?") == "0.012000"
+
+
+@pytest.mark.parametrize("driver_name", ["dmm_ut8805e", "dmm_keithley2100"])
+def test_dmm_shared_api_reads_batch_and_restores_sample_count(driver_name: str) -> None:
+    from hpat.drivers.dmm import VisaDmm
+
+    dmm = create_instrument("dmm", make_config(driver_name), simulation=False)
+    assert isinstance(dmm, VisaDmm)
+    resource = FakeResource({"SAMP:COUN?": "1", "READ?": "1,2,3"})
+    dmm = type(dmm)("dmm", dmm.config, resource_obj=resource)
+
+    dmm.reset()
+    dmm.set_mode("vdc")
+    dmm.set_range("vdc", "AUTO")
+    assert dmm.read_oneshot_avg(3) == 2
+    assert dmm.read_avg() == 2
+    assert resource.writes == [
+        "*RST",
+        'SENS:FUNC "VOLT:DC"',
+        "SENS:VOLT:DC:RANG:AUTO ON",
+        "SAMP:COUN 3",
+        "SAMP:COUN 1",
+    ]
+
+    resource.responses["READ?"] = "1,NaN,3"
+    with pytest.raises(InstrumentError, match="non-finite"):
+        dmm.read_oneshot_avg(3)
+    assert resource.writes[-2:] == ["SAMP:COUN 3", "SAMP:COUN 1"]
+
+
+def test_ut8805e_frequency_range_and_current_terminal_guard() -> None:
+    resource = FakeResource({"SENS:CURR:AC:TERM?": "SMALL"})
+    dmm = Ut8805EDriver("dmm", make_config("dmm_ut8805e"), resource_obj=resource)
+
+    dmm.set_range("freq", "20V")
+    dmm.set_nplc("vdc", "slow")
+    with pytest.raises(InstrumentError, match="BIG terminals"):
+        dmm.set_range("iac", "2A")
+    assert resource.writes == ["SENS:FREQ:VOLT:RANG 20V", "SENS:VOLT:DC:NPLC SLOW"]
+
+
+@pytest.mark.parametrize("valid", [True, False])
+def test_scope_screenshot_downloads_binary_png(tmp_path: Path, valid: bool) -> None:
+    png = b64decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2ss"
+        "AAAAASUVORK5CYII="
+    )
+
+    class ScreenshotResource(FakeResource):
+        read_termination = "\n"
+
+        def read_raw(self) -> bytes:
+            assert self.queries == ["*OPC?"]
+            assert self.read_termination is None
+            assert self.writes[-1] == f"FILESYSTEM:READFILE {self.writes[-2].split(' ', 1)[1]}"
+            return png + b"\n" if valid else png[:-12]
+
+    resource = ScreenshotResource({"*OPC?": "1"})
+    scope = TektronixTbs2204bDriver("scope", make_config("tektronix_tbs2204b"), resource)
+    destination = tmp_path / "waveform.png"
+
+    if valid:
+        assert scope.save_screenshot(destination) == destination
+        assert destination.read_bytes() == png
+        with pytest.raises(InstrumentError, match="already exists"):
+            scope.save_screenshot(destination)
+    else:
+        with pytest.raises(InstrumentError, match="incomplete PNG"):
+            scope.save_screenshot(destination)
+        assert not destination.exists()
+
+    assert resource.queries == ["*OPC?"]
+    assert resource.writes[0] == "SAVE:IMAGE:FILEFORMAT PNG"
+    assert resource.writes[1].startswith('SAVE:IMAGE "USB0/')
+    assert resource.read_termination == "\n"

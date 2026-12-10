@@ -4,6 +4,16 @@
 
 ## Trạng thái hiện tại
 
+- Thêm package `hpat/dut/`, fixture YAML và plugin `dut_setting`. Runner gọi vòng đời DUT
+  qua `BaseTest.measure()` từng lần lặp. `demo_pmic:v1` chỉ chạy mô phỏng.
+
+- **T09:** Thêm `scope-screenshot` cho TBS2204B. Scope tạo PNG trên USB, ứng dụng tải ảnh
+  về PC qua VISA. Đã kiểm tra luồng đọc nhị phân bằng VISA giả lập, chờ xác minh trên bench.
+
+- **T07:** Hai driver VISA DMM dùng chung API chọn mode, đặt dải/NPLC và đọc trung bình theo lô.
+  Giữ API đo một lần hiện có. Đọc trung bình ở máy tính từ các mẫu `READ?`.
+  Chuỗi lệnh mới cần xác minh trên bench thật.
+
 - **T04 hoàn thành (code + unit test).** FT232H I2C/GPIO qua `ftd2xx` + MPSSE; 65 test pass;
   `bench-check --sim` 7/7 OK; `bench-check` thật báo lỗi D2XX rõ ràng.
 - **T05 hoàn thành:** plugin `BaseTest`/registry, CSV validation, repeat runner, result/summary CSV,

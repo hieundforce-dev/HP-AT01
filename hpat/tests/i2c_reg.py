@@ -6,6 +6,7 @@ from collections.abc import Mapping
 from typing import Protocol, runtime_checkable
 
 from hpat.core.errors import PlanError
+from hpat.dut.base import Dut
 from hpat.tests.base import BaseTest, Measurement, TestContext
 
 
@@ -33,7 +34,12 @@ class I2cRegisterTest(BaseTest):
             "expected": _parse_byte_field(row["expected"], "expected", 0xFF),
         }
 
-    def measure(self, case: Mapping[str, object], context: TestContext) -> Measurement:
+    def validate_dut(self, case: Mapping[str, object], dut: Dut | None) -> None:
+        """Reject unchecked raw register writes when a DUT is selected."""
+        if dut is not None:
+            raise PlanError("i2c_reg uses raw addresses; use dut_setting with a selected DUT")
+
+    def measure_dut(self, case: Mapping[str, object], context: TestContext) -> Measurement:
         instrument = context.instruments.get("ft232h")
         if not isinstance(instrument, I2cRegisterDevice):
             raise PlanError("i2c_reg: required instrument 'ft232h' is not available")

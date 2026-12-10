@@ -115,6 +115,20 @@ pip install -e .
   [`tektronix_tbs2000b.md`](instruments/processed/tektronix_tbs2000b.md),
   [`keithley_2100.md`](instruments/processed/keithley_2100.md).
 
+### Chụp ảnh màn hình scope
+
+Dừng acquisition sau khi waveform cần lưu đã hiển thị. Cắm USB ghi được vào cổng USB host
+của TBS2204B và cấu hình kết nối VISA ở role `scope`. Chạy:
+
+```bash
+python -m hpat scope-screenshot waveform.png --config config/instruments.yaml
+```
+
+Scope lưu PNG vào USB (`USB0`) với tên tự sinh. Chương trình tải ảnh đó qua VISA vào
+đường dẫn đã chỉ định trên PC. Ảnh gốc vẫn nằm trên USB. Chọn một tên file PNG mới
+trong thư mục đã tồn tại. Trong Python, gọi `scope.save_screenshot(Path("waveform.png"))`
+trên driver đã kết nối.
+
 ## 5. Cấu hình bench
 
 File: `config/instruments.yaml`. Sửa resource theo bench thật.
@@ -273,6 +287,31 @@ Hiện tại lệnh này:
 
 Hiện chỉ có `dummy`, không truy cập thiết bị thật. Dùng `sim` để đánh dấu run
 simulation; các test item PMIC sẽ được bổ sung ở các task sau.
+
+### Chạy test theo module DUT
+
+Tạo `demo-plan.csv`:
+
+```csv
+test_id,test_item,enabled,repeat,setting,value,limit_min,limit_max
+MODE_1,dut_setting,1,2,MODE,2,,
+```
+
+Chạy IC mẫu mô phỏng:
+
+```bash
+python -m hpat sim demo-plan.csv --dut demo_pmic:v1 --fixture config/fixtures/demo_pmic.yaml
+```
+
+Mỗi lần lặp bật DUT, ghi và đọc lại setting, rồi tắt. Run log ghi model/revision và các
+giai đoạn bật/tắt. `fixture.json` lưu ánh xạ đã dùng. Plan cũ có thể bỏ hai tùy chọn DUT.
+Khi chọn DUT, dùng `dut_setting` cho thao tác theo tên thay vì `i2c_reg` ghi địa chỉ thô.
+
+Để thêm IC, tạo package trong `hpat/dut/` và đăng ký model/revision trong registry.
+Khai báo register map và giới hạn theo datasheet, rồi triển khai sequence và xử lý lỗi
+qua giao diện `Dut`. Constructor xác thực fixture và giới hạn trước khi mở thiết bị.
+`turn_off()` phải xử lý bật nguồn dở dang và xác nhận trạng thái an toàn trước khi trả về.
+Thêm test item bằng cách triển khai `measure_dut()` trong plugin.
 
 ### 7.3 Các lệnh khác
 

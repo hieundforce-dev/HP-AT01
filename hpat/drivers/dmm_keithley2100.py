@@ -3,28 +3,35 @@
 from __future__ import annotations
 
 import math
-from typing import Any
 
-from hpat.core.config import InstrumentConfig
 from hpat.core.errors import InstrumentError
-from hpat.drivers.base import DEFAULT_RETRIES, DEFAULT_RETRY_DELAY_S, VisaInstrument
+from hpat.drivers.dmm import VisaDmm
 
 _RANGE_SELECTORS = {"AUTO", "MIN", "MAX", "DEF"}
 _RESOLUTION_SELECTORS = {"MIN", "MAX", "DEF"}
 
 
-class Keithley2100Driver(VisaInstrument):
-    """One-shot measurements from the supplied Keithley 2100 SCPI list."""
+class Keithley2100Driver(VisaDmm):
+    """Keithley 2100 measurements and configuration."""
 
-    def __init__(
-        self,
-        role: str,
-        config: InstrumentConfig,
-        resource_obj: Any | None = None,
-        retries: int = DEFAULT_RETRIES,
-        retry_delay_s: float = DEFAULT_RETRY_DELAY_S,
-    ) -> None:
-        super().__init__(role, config, resource_obj, retries, retry_delay_s)
+    _ranges = {
+        "VOLT:DC": ("100mV", "1V", "10V", "100V", "1000V"),
+        "VOLT:AC": ("100mV", "1V", "10V", "100V", "750V"),
+        "CURR:DC": ("10mA", "100mA", "1A", "3A"),
+        "CURR:AC": ("10mA", "100mA", "1A", "3A"),
+    }
+    _autorange_modes = frozenset({"VOLT:DC", "VOLT:AC", "CURR:DC", "RES"})
+    _nplc_values = (0.02, 0.1, 1, 10, "MIN", "MAX")
+
+    def set_display(self, enabled: bool) -> None:
+        """Enable or disable the front-panel display."""
+        self.write(f"DISP {self._switch(enabled)}")
+
+    def set_ac_bandwidth(self, bandwidth_hz: int) -> None:
+        """Set the AC detector bandwidth to 3, 20, or 200 Hz."""
+        if bandwidth_hz not in (3, 20, 200):
+            raise InstrumentError(f"{self.role}: AC detector bandwidth must be 3, 20, or 200 Hz")
+        self.write(f"SENS:DET:BAND {bandwidth_hz:g}")
 
     def measure_voltage_dc(
         self,
@@ -108,9 +115,7 @@ class Keithley2100Driver(VisaInstrument):
         If ``shunt_ohm`` is omitted, the driver's ``shunt_ohm`` config option
         is required.
         """
-        resistance = (
-            self.config.options.get("shunt_ohm") if shunt_ohm is None else shunt_ohm
-        )
+        resistance = self.config.options.get("shunt_ohm") if shunt_ohm is None else shunt_ohm
         if (
             isinstance(resistance, bool)
             or not isinstance(resistance, (int, float))
@@ -120,17 +125,9 @@ class Keithley2100Driver(VisaInstrument):
             raise InstrumentError(f"{self.role}: shunt resistance must be a positive finite number")
         return self.measure_voltage_dc() / resistance
 
-    def read_error(self) -> str:
-        """Return the instrument's queued SCPI error response."""
-        return self.query("SYST:ERR?")
-
     def _measure(self, command: str, measurement_range: str, resolution: str) -> float:
-        selected_range = self._selector(
-            measurement_range, _RANGE_SELECTORS, "measurement range"
-        )
-        selected_resolution = self._selector(
-            resolution, _RESOLUTION_SELECTORS, "resolution"
-        )
+        selected_range = self._selector(measurement_range, _RANGE_SELECTORS, "measurement range")
+        selected_resolution = self._selector(resolution, _RESOLUTION_SELECTORS, "resolution")
         return self._query_finite_float(f"{command} {selected_range},{selected_resolution}")
 
     def _selector(self, value: str, supported: set[str], name: str) -> str:
@@ -138,9 +135,3 @@ class Keithley2100Driver(VisaInstrument):
             choices = ", ".join(sorted(supported))
             raise InstrumentError(f"{self.role}: {name} must be one of {choices}")
         return value.strip().upper()
-
-    def _query_finite_float(self, command: str) -> float:
-        value = self.query_float(command)
-        if not math.isfinite(value):
-            raise InstrumentError(f"{self.role}: expected a finite reading from {command!r}")
-        return value

@@ -131,3 +131,35 @@ def test_sim_i2c_register_readback_passes_or_fails(
     assert len(rows) == 2
     assert rows[0]["expected"] == ("171.0" if expected == "0xAB" else "170.0")
     assert {row["pass_fail"] for row in rows} == {"PASS" if expected == "0xAB" else "FAIL"}
+
+
+def test_sim_runs_named_dut_setting_and_rejects_it_on_real_bench(tmp_path, monkeypatch) -> None:
+    prepare(tmp_path, monkeypatch)
+    (tmp_path / "plan.csv").write_text(
+        "test_id,test_item,enabled,repeat,setting,value,limit_min,limit_max\nMODE_1,dut_setting,1,2,MODE,2,,\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "fixture.yaml").write_text(
+        "psu_channels: {VIN: 1}\ngpio_pins: {EN: 0}\n", encoding="utf-8"
+    )
+    args = [
+        "plan.csv",
+        "--config",
+        "instruments.yaml",
+        "--dut",
+        "demo_pmic:v1",
+        "--fixture",
+        "fixture.yaml",
+    ]
+
+    rejected = runner.invoke(app, ["run", *args])
+    assert rejected.exit_code == 1
+    assert "only in simulation" in rejected.output
+
+    result = runner.invoke(app, ["sim", *args])
+    assert result.exit_code == 0, result.output
+    assert "2 PASS / 0 FAIL" in result.output
+    run_folder = next((tmp_path / "runs").iterdir())
+    log = (run_folder / "logs" / "run.log").read_text(encoding="utf-8")
+    assert log.count("DUT shutdown complete") == 2
+    assert (run_folder / "fixture.json").is_file()

@@ -1,0 +1,4 @@
+psu_channels:
+  VIN: 1
+gpio_pins:
+  EN: 0

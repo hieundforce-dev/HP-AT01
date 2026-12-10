@@ -29,7 +29,7 @@ class DummyTest(BaseTest):
 
         return {"value": value, "unit": unit}
 
-    def measure(self, case: Mapping[str, object], context: TestContext) -> Measurement:
+    def measure_dut(self, case: Mapping[str, object], context: TestContext) -> Measurement:
         del context
         value = case["value"]
         unit = case["unit"]

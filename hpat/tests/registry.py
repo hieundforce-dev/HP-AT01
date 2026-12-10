@@ -5,10 +5,12 @@ from __future__ import annotations
 from hpat.core.errors import PlanError
 from hpat.tests.base import BaseTest
 from hpat.tests.dummy import DummyTest
+from hpat.tests.dut_setting import DutSettingTest
 from hpat.tests.i2c_reg import I2cRegisterTest
 
 _TESTS: dict[str, type[BaseTest]] = {
     DummyTest.item_name: DummyTest,
+    DutSettingTest.item_name: DutSettingTest,
     I2cRegisterTest.item_name: I2cRegisterTest,
 }
 
