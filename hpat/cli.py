@@ -21,6 +21,7 @@ from hpat.core.logging_setup import setup_logging
 from hpat.core.runfolder import create_run_folder
 from hpat.drivers.base import Instrument
 from hpat.drivers.registry import create_instrument
+from hpat.drivers.scope_mso46 import ScopeMso46Driver
 from hpat.drivers.tektronix_tbs2204b import TektronixTbs2204bDriver
 from hpat.dut.fixture import load_fixture
 from hpat.dut.registry import get_dut
@@ -286,7 +287,7 @@ def scope_screenshot(destination: Path, config: Path = _CONFIG_OPTION) -> None:
         if scope_config is None or bench.simulation:
             raise HpatError("A real scope must be enabled in the bench configuration")
         scope = create_instrument("scope", scope_config, simulation=False)
-        if not isinstance(scope, TektronixTbs2204bDriver):
+        if not isinstance(scope, (TektronixTbs2204bDriver, ScopeMso46Driver)):
             raise HpatError("The configured scope driver does not support screenshots")
         with scope:
             scope.save_screenshot(destination)

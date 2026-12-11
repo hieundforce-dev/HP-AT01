@@ -24,4 +24,8 @@ runs/
 Thumbs.db
 .DS_Store
 
+# For AI
 AGENTS.md
+
+# For test data
+.data/

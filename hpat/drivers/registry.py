@@ -9,6 +9,8 @@ from hpat.drivers.dmm_keithley2100 import Keithley2100Driver
 from hpat.drivers.dmm_ut8805e import Ut8805EDriver
 from hpat.drivers.ft232h_driver import Ft232hDriver
 from hpat.drivers.gwinstek_gpd3303s import GwinstekGpd3303sDriver
+from hpat.drivers.keysight_33500b import Keysight33500BDriver
+from hpat.drivers.scope_mso46 import ScopeMso46Driver
 from hpat.drivers.sim.instruments import (
     SimEload,
     SimFt232h,
@@ -16,6 +18,7 @@ from hpat.drivers.sim.instruments import (
     SimKeithley2100,
     SimPsu,
     SimScope,
+    SimScopeMso46,
     SimUt8805E,
 )
 from hpat.drivers.tektronix_tbs2204b import TektronixTbs2204bDriver
@@ -24,6 +27,7 @@ SIM_DRIVERS: dict[str, type[Instrument]] = {
     "gwinstek_gpd3303s": SimPsu,
     "prodigit_3315g": SimEload,
     "tektronix_tbs2204b": SimScope,
+    "scope_mso46": SimScopeMso46,
     "dmm_ut8805e": SimUt8805E,
     "dmm_keithley2000": SimKeithley2000,
     "dmm_keithley2100": SimKeithley2100,
@@ -35,7 +39,9 @@ REAL_DRIVERS: dict[str, type[Instrument]] = {
     "dmm_ut8805e": Ut8805EDriver,
     "dmm_keithley2100": Keithley2100Driver,
     "tektronix_tbs2204b": TektronixTbs2204bDriver,
+    "scope_mso46": ScopeMso46Driver,
     "gwinstek_gpd3303s": GwinstekGpd3303sDriver,
+    "keysight_33500b": Keysight33500BDriver,
 }
 
 

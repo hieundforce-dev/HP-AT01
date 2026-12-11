@@ -1,0 +1,68 @@
+# HP-AT01 bench configuration
+#
+# Resources below are placeholders. Fill them in on the real bench (T16):
+#   - VISA resources: run `python -m visa info` or `hpat bench-check`
+#   - GPIB address : set on the e-load front panel
+#   - FT232H serial: `python -c "import ftd2xx; print(ftd2xx.listDevices())"`
+#
+# SCPI source of truth: docs/instruments/processed/ (never raw/).
+
+simulation: false
+
+instruments:
+  psu:
+    driver: gwinstek_gpd3303s
+    resource: "ASRL3::INSTR"
+    options:
+      channel: 1
+      baud_rate: 9600
+      max_voltage_v: 30.0      # CH1/CH2 rated 0-30 V
+      max_current_a: 3.0       # CH1/CH2 rated 3 A
+
+  eload:
+    driver: prodigit_3315g
+    resource: "GPIB0::5::INSTR"
+    options:
+      module: 3315G            # 3315G: 15 A / 60 V / 75 W (3311G: 60 A / 300 W)
+      gpib_address: 5
+      max_voltage_v: 60.0
+      max_current_a: 15.0
+      max_power_w: 75.0
+
+  scope:
+    driver: scope_mso46
+    resource: "TCPIP::10.68.99.73::INSTR"
+    options:
+      channels: [1, 2, 3, 4]
+
+  dmm_vin:
+    driver: dmm_ut8805e
+    resource: "USB0::0x1AB1::0x0C94::DM00000000::INSTR"
+    options: {}
+
+  dmm_vout:
+    driver: dmm_keithley2000
+    resource: "USB0::0x05E6::0x2000::0000000::INSTR"
+    options: {}
+
+  # Keithley 2100 measurement commands are implemented from the supplied command map;
+  # verify command syntax, ranges, and the VISA connection on the bench.
+  dmm_iout:
+    driver: dmm_keithley2100
+    resource: "USB0::0x05E6::0x2100::0000000::INSTR"
+    options:
+      shunt_ohm: 0.01
+
+  ft232h:
+    driver: ft232h
+    resource: "Single RS232-HS"
+    options:
+      i2c_frequency_hz: 100000
+
+safety:
+  max_voltage_v: 12.0
+  max_current_a: 15.0          # limited by the 3315G module
+  max_power_w: 75.0            # limited by the 3315G module
+  settle_ms_default: 200
+  power_up_order: [psu, eload]
+  power_down_order: [eload, psu]

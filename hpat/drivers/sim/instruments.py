@@ -191,6 +191,12 @@ class SimScope(SimInstrument):
         return super()._answer(command)
 
 
+class SimScopeMso46(SimScope):
+    """Tektronix MSO46: basic scope state and measurements."""
+
+    model = "TEKTRONIX,MSO46"
+
+
 class SimDmm(SimInstrument):
     """Bench multimeter: DC voltage / DC current measurements."""
 
